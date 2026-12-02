@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Rebuild assets/screenshot.png (hero, matches the user's real session line)
-# and assets/states.png (four usage states from demo payloads).
+# Rebuild assets/screenshot.png (hero), assets/states.png (four usage states
+# from demo payloads) and the two infographics (clean + with repo link).
 set -euo pipefail
 SCRATCH="$(cd "$(dirname "$0")" && pwd)"  # lives in tools/ now
-REPO="$HOME/src/perso/claude-statusline-burnrate"
+REPO="$(cd "$SCRATCH/.." && pwd)"
 CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 E=$'\e'
 
 hero_ansi() {
-  printf '🦄 '
+  printf '🦊 '
   printf '%s[38;5;135mF%s[38;5;141ma%s[38;5;177mb%s[38;5;201ml%s[38;5;171me%s[38;5;135m %s[38;5;99m5%s[0m' "$E" "$E" "$E" "$E" "$E" "$E" "$E" "$E"
   printf ' %s[38;5;214mhigh%s[0m' "$E" "$E"
   printf ' %s[2m│%s[0m ' "$E" "$E"
-  printf '%s[33m🎯 32%%%s[0m %s[32m72%%t%s[0m %s[32m17%%/d%s[0m %s[36m▼-11%s[0m' "$E" "$E" "$E" "$E" "$E" "$E" "$E" "$E"
+  printf '%s[33m🔋 32%%%s[0m %s[32m72%%t%s[0m %s[32m17%%/d%s[0m %s[36m▼-11%s[0m' "$E" "$E" "$E" "$E" "$E" "$E" "$E" "$E"
   printf ' %s[2m│%s[0m ' "$E" "$E"
-  printf '%s[32m🧠 10%%%s[0m %s[32m+503%s[0m/%s[31m-16%s[0m' "$E" "$E" "$E" "$E" "$E" "$E"
+  printf '%s[32m🌑 10%%%s[0m %s[32m+503%s[0m/%s[31m-16%s[0m' "$E" "$E" "$E" "$E" "$E" "$E"
   printf ' %s[2m│%s[0m ' "$E" "$E"
-  printf '%s[32m🔥 1%%%s[0m %s[2m4h54m%s[0m' "$E" "$E" "$E" "$E"
+  printf '%s[32m🕛 1%%%s[0m %s[2m4h54m%s[0m' "$E" "$E" "$E" "$E"
   printf ' %s[2m│%s[0m ' "$E" "$E"
-  printf '😼%s[2m…%s[0m' "$E" "$E"
+  printf '🦔%s[2m…%s[0m' "$E" "$E"
 }
 
 page() {  # $1 = body html file, $2 = out png, $3 = window WxH, $4 = font px
@@ -50,7 +50,7 @@ $(cat "$1")
 </div></div>
 HTML
   "$CHROME" --headless --disable-gpu --hide-scrollbars --force-device-scale-factor=1 \
-    --window-size="$3" --screenshot="$2" "file://$SCRATCH/_page.html" 2>/dev/null
+    --window-size="$3" --screenshot="$2" "file://$SCRATCH/_page.html" 2>/dev/null || true  # chrome may exit non-zero after writing the shot
 }
 
 # hero
@@ -74,3 +74,13 @@ page "$SCRATCH/_states.htmlfrag" "$REPO/assets/states.png" "1800,1150" 16 flex-s
 
 python3 "$SCRATCH/autocrop.py" "$REPO/assets/screenshot.png" "$REPO/assets/screenshot.png" 30
 python3 "$SCRATCH/autocrop.py" "$REPO/assets/states.png" "$REPO/assets/states.png" 30
+
+# infographics: clean (no footer) + linked (footer with the repo URL)
+sed 's|</style>|  .foot { display:none; }\n</style>|' "$SCRATCH/infographic.html" > "$SCRATCH/_info-clean.html"
+"$CHROME" --headless --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \
+  --window-size=1300,560 --screenshot="$REPO/assets/infographic-clean.png" "file://$SCRATCH/_info-clean.html" 2>/dev/null || true  # chrome may exit non-zero after writing the shot
+"$CHROME" --headless --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \
+  --window-size=1300,560 --screenshot="$REPO/assets/infographic.png" "file://$SCRATCH/infographic-foot3.html" 2>/dev/null || true  # chrome may exit non-zero after writing the shot
+python3 "$SCRATCH/autocrop.py" "$REPO/assets/infographic-clean.png" "$REPO/assets/infographic-clean.png" 30
+python3 "$SCRATCH/autocrop.py" "$REPO/assets/infographic.png" "$REPO/assets/infographic.png" 30
+rm -f "$SCRATCH"/_*
