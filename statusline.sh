@@ -4,7 +4,7 @@
 # sustainable burn rate, sleep-aware pacing. Every meter color-coded.
 #
 # Renders:  🦄 Model effort │ 🎯 wk% today%t pace%/d trend │ 🧠 ctx% +add/-rem │ 🔥 5h% reset │ pet
-#   🦄/🎭/🪶/🌸 = model mascot: Fable unicorn, Opus theater, Sonnet quill, Haiku blossom
+#   🎻/🖋️/🎋/🦊/♊️/⚡️/🧬 = mascotte : Opus, Sonnet, Haiku, Fable, Gemini, Flash, GPT
 #   │        = dim group separators: model │ weekly │ session │ 5h │ pet
 #   🎯 wk%   = REAL weekly plan usage, straight from rate_limits.seven_day
 #   today%t  = % of TODAY'S share of the weekly glide still available. The
@@ -57,28 +57,113 @@ input=$(cat)
 # One jq pass extracts every field, joined by US (0x1f) and read with IFS=$'\x1f'.
 # NOT tab: tab is IFS-whitespace, so `read` would collapse empty fields and
 # misalign everything after a missing value (empty dir, or no rate_limits on older CC).
-IFS=$'\x1f' read -r dir model cpct r5 r5reset r7 r7reset eff ladd lrem sid cost < <(echo "$input" | jq -r '
+CACHE="$HOME/.claude/.cache"; mkdir -p "$CACHE" 2>/dev/null
+# Extraction du Mac : accepte aussi les quotas Antigravity (.quota) et devine l'effort depuis le nom du modèle.
+IFS=$'\x1f' read -r dir model cpct r5 r5reset r7 r7reset eff ladd lrem sid cost x200k durms ctok cwsz tier is_agy < <(echo "$input" | jq -r '
+  def is_gemini: (.model.display_name // .model.id // "" | test("gemini"; "i"));
+  def is_agy_host: (.product == "antigravity" or .quota != null or (.model.display_name // "" | test("gemini"; "i")));
+  def q_5h: if is_gemini then .quota["gemini-5h"] else .quota["3p-5h"] end;
+  def q_wk: if is_gemini then .quota["gemini-weekly"] else .quota["3p-weekly"] end;
   [ .workspace.current_dir // .cwd // "",
-    .model.display_name // "",
-    (.context_window.used_percentage      // "" | tostring),
-    (.rate_limits.five_hour.used_percentage // "" | tostring),
-    (.rate_limits.five_hour.resets_at       // "" | tostring),
-    (.rate_limits.seven_day.used_percentage // "" | tostring),
-    (.rate_limits.seven_day.resets_at       // "" | tostring),
-    (.effort.level // ""),
+    .model.display_name // .model.id // "",
+    (.context_window.used_percentage        // (if .context_window.total_input_tokens != null and .context_window.context_window_size != null and .context_window.context_window_size > 0 then ((.context_window.total_input_tokens / .context_window.context_window_size) * 100) elif .context_window.used_tokens != null and .context_window.context_window_size != null and .context_window.context_window_size > 0 then ((.context_window.used_tokens / .context_window.context_window_size) * 100) elif .context_window.current_usage != null and .context_window.context_window_size != null and .context_window.context_window_size > 0 then ((.context_window.current_usage / .context_window.context_window_size) * 100) else "" end) // "" | tostring),
+    (.rate_limits.five_hour.used_percentage // (if q_5h.remaining_fraction != null then ((1 - q_5h.remaining_fraction) * 100) else "" end) // "" | tostring),
+    (.rate_limits.five_hour.resets_at       // (if q_5h.reset_in_seconds != null then (now + q_5h.reset_in_seconds | floor) else "" end) // "" | tostring),
+    (.rate_limits.seven_day.used_percentage // (if q_wk.remaining_fraction != null then ((1 - q_wk.remaining_fraction) * 100) else "" end) // "" | tostring),
+    (.rate_limits.seven_day.resets_at       // (if q_wk.reset_in_seconds != null then (now + q_wk.reset_in_seconds | floor) else "" end) // "" | tostring),
+    (.effort.level // .model.effort // ""),
     (.cost.total_lines_added   // 0 | tostring),
     (.cost.total_lines_removed // 0 | tostring),
     (.session_id // ""),
-    (.cost.total_cost_usd // "" | tostring) ] | join("")')
+    (.cost.total_cost_usd // "" | tostring),
+    (.exceeds_200k_tokens // .context_window.exceeds_200k_tokens // false | tostring),
+    (.cost.total_duration_ms // 0 | tostring),
+    (.context_window.total_input_tokens  // "" | tostring),
+    (.context_window.context_window_size // "" | tostring),
+    (.plan_tier // ""),
+    (if is_agy_host then "1" else "0" end) ] | join("\u001f")')
 
-model="${model%% (*}"          # trim verbose suffixes e.g. "Opus 4.8 (1M context)" -> "Opus 4.8"
+agyq=""
+[ "$is_agy" = "1" ] && agyq=1
+
+AGY="${SL_AGY_BIN:-$(command -v agy 2>/dev/null || echo "$HOME/.local/bin/agy")}"
+if { [ -z "$r5" ] || [ -z "$r7" ]; } && [ -x "$AGY" ] && command -v python3 >/dev/null 2>&1; then
+  QCACHE="$CACHE/agy-quota.cache"
+  now_ts=$(date +%s)
+  last_mod=$(stat -c %Y "$QCACHE" 2>/dev/null || stat -f %m "$QCACHE" 2>/dev/null || echo 0)
+  if [ $(( now_ts - last_mod )) -ge "${SL_AGY_TTL:-180}" ]; then
+    touch "$QCACHE" 2>/dev/null
+    (
+      out=$("$AGY" -p "/usage" 2>/dev/null)
+      if [ -n "$out" ]; then
+        python3 -c '
+import sys, re, datetime
+text = sys.stdin.read()
+for is_gemini, tag in [(True, "gemini"), (False, "other")]:
+    prefix = "Gemini Models" if is_gemini else "Claude and GPT models"
+    r5 = ""; r5reset = ""; r7 = ""; r7reset = ""
+    for line in text.splitlines():
+        if not line.startswith(prefix): continue
+        m_wk = re.search(r"Weekly Limit Remaining\s+(\d+)%\s+(\S+)", line)
+        if m_wk:
+            r7 = str(100 - int(m_wk.group(1)))
+            r7reset = str(int(datetime.datetime.fromisoformat(m_wk.group(2).replace("Z", "+00:00")).timestamp()))
+        m_5h = re.search(r"Five Hour Limit Remaining\s+(\d+)%\s+(\S+)", line)
+        if m_5h:
+            r5 = str(100 - int(m_5h.group(1)))
+            r5reset = str(int(datetime.datetime.fromisoformat(m_5h.group(2).replace("Z", "+00:00")).timestamp()))
+    print(tag, *[v or "-" for v in (r5, r5reset, r7, r7reset)])
+' <<< "$out" > "$QCACHE.tmp" 2>/dev/null && mv -f "$QCACHE.tmp" "$QCACHE" 2>/dev/null
+      fi
+    ) >/dev/null 2>&1 &
+  fi
+  if [ -f "$QCACHE" ]; then
+    model_type="other"
+    case "$(printf '%s' "$model" | tr '[:upper:]' '[:lower:]')" in
+      *gemini*) model_type="gemini" ;;
+    esac
+    while read -r tag qr5 qr5reset qr7 qr7reset; do
+      if [ "$tag" = "$model_type" ]; then
+        agyq=1
+        [ -z "$r5" ] && [ "$qr5" != "-" ] && r5="$qr5"
+        [ -z "$r5reset" ] && [ "$qr5reset" != "-" ] && r5reset="$qr5reset"
+        [ -z "$r7" ] && [ "$qr7" != "-" ] && r7="$qr7"
+        [ -z "$r7reset" ] && [ "$qr7reset" != "-" ] && r7reset="$qr7reset"
+      fi
+    done < "$QCACHE"
+  fi
+fi
+
+if [ -z "$eff" ]; then
+  case "$model" in
+    *\(Low\)*|*\(low\)*)       eff="low" ;;
+    *\(Medium\)*|*\(medium\)*) eff="medium" ;;
+    *\(High\)*|*\(high\)*)     eff="high" ;;
+    *\(XHigh\)*|*\(xhigh\)*|*\(Max\)*|*\(max\)*) eff="xhigh" ;;
+  esac
+fi
+model="${model%% (*}"
 
 DIM=$'\e[2m'; GRN=$'\e[32m'; YEL=$'\e[33m'; ORG=$'\e[38;5;208m'; RED=$'\e[31m'; CYAN=$'\e[36m'; RST=$'\e[0m'; esc=$'\e'
 
 # Meter icons — emoji, chosen for meaning: 🧠 context = the session's memory,
 # 🔥 5h = short-term burn, 🎯 weekly plan + today's spend envelope.
 # (A Nerd Font glyph experiment lost to plain emoji: zero font setup.)
-I_CTX="🧠"; I_5H="🔥"; I_WK="🎯"
+# Icônes vivantes : elles changent avec la valeur qu'elles annoncent.
+moon() {  # contexte : la lune se remplit, 🌑 vide -> 🌕 plein
+  local M=("🌑" "🌒" "🌓" "🌔" "🌕") v=$1; [ "$v" -gt 100 ] && v=100; [ "$v" -lt 0 ] && v=0
+  printf '%s' "${M[$(( (v + 12) / 25 ))]}"
+}
+batt() {  # semaine : batterie pleine tant qu'il reste de la marge, vide à partir de 70 %
+  if [ "$1" -ge 70 ]; then printf '🪫'; else printf '🔋'; fi
+}
+clock() {  # 5 h : horloge du temps écoulé dans la fenêtre, à la demi-heure (🕛 début -> 🕔 fin)
+  local C=("🕛" "🕧" "🕐" "🕜" "🕑" "🕝" "🕒" "🕞" "🕓" "🕟" "🕔") el k
+  if [ -z "$1" ]; then printf '🕛'; return; fi
+  el=$(( 18000 - ($1 - $(date +%s)) )); [ "$el" -lt 0 ] && el=0
+  k=$(( (el + 900) / 1800 )); [ "$k" -gt 10 ] && k=10
+  printf '%s' "${C[$k]}"
+}
 
 # ---- animation frame counter (advances once per status-line render) --------
 # Drives the rainbow drift and the pet.
@@ -90,10 +175,13 @@ fn=$(( fn + 1 )); printf '%s' "$fn" > "$FRAMEF" 2>/dev/null
 # Each model gets its own rainbow: Opus = warm reds/golds, Sonnet = blues,
 # Fable = purples/magentas, Haiku = greens, unknown = full rainbow.
 case "$(printf '%s' "$model" | tr '[:upper:]' '[:lower:]')" in
-  *opus*)   MHUES=(196 202 208 214 220 226 214 208); memoji="🎭" ;;  # theater: the grand opus
-  *sonnet*) MHUES=(21 27 33 39 45 51 45 39);         memoji="🪶" ;;  # quill: the poem
-  *fable*)  MHUES=(93 99 135 141 177 201 171 135);   memoji="🦄" ;;  # unicorn: purple like its rainbow
-  *haiku*)  MHUES=(22 28 34 40 46 82 118 46);        memoji="🌸" ;;  # cherry blossom
+  *opus*)   MHUES=(196 202 208 214 220 226 214 208); memoji="🎻" ;;  # opus = œuvre musicale
+  *sonnet*) MHUES=(21 27 33 39 45 51 45 39);         memoji="🖋️" ;;  # sonnet = plume
+  *fable*)  MHUES=(93 99 135 141 177 201 171 135);   memoji="🦊" ;;  # fable = renard de La Fontaine
+  *haiku*)  MHUES=(22 28 34 40 46 82 118 46);        memoji="🎋" ;;  # haiku = bambou
+  *flash*)  MHUES=(32 33 68 74 75 111 75 68);        memoji="⚡️" ;;
+  *gpt*)    MHUES=(34 40 46 82 118 82 46 40);        memoji="🧬" ;;
+  *gemini*) MHUES=(27 33 39 69 75 99 135 141);       memoji="♊️" ;;
   *)        MHUES=(196 208 226 46 51 33 201 129);    memoji="🤖" ;;
 esac
 case "$eff" in  # effort tier gets its own color, cool -> hot
@@ -150,14 +238,14 @@ reset_str() {  # unix ts -> "1h41m" / "12m" time remaining
 ctx=""
 if [ -n "$cpct" ]; then
   p=$(printf '%.0f' "$cpct")
-  ctx="$(ctxcol "$p")${I_CTX} ${p}%${RST}"
+  ctx="$(ctxcol "$p")$(moon "$p") ${p}%${RST}"
 fi
 
 # ---- 5-hour plan usage (real, from rate_limits) ---------------------------
 burn=""
 if [ -n "$r5" ]; then
   p5=$(printf '%.0f' "$r5")
-  burn="$(plancol "$p5")${I_5H} ${p5}%${RST}"
+  burn="$(plancol "$p5")$(clock "$r5reset") ${p5}%${RST}"
   rs=$(reset_str "$r5reset"); [ -n "$rs" ] && burn="${burn} ${DIM}${rs}${RST}"
 fi
 
@@ -219,7 +307,7 @@ fi
 week=""; today=""; pace=""; trend=""
 if [ -n "$r7" ]; then
   p7=$(printf '%.0f' "$r7")
-  week="$(plancol "$p7")${I_WK} ${p7}%${RST}"
+  week="$(plancol "$p7")$(batt "$p7") ${p7}%${RST}"
   if [ -n "$r7reset" ]; then
     now=$(date +%s)
     # anchor = today's day-start local (only matters mod 24h); BSD date first,
@@ -303,16 +391,16 @@ done
 # 8 frames; the face itself animates (blinks / changes) and the effect char is
 # always present, so every single render visibly moves.
 i=$(( fn % 8 ))
-if   [ "$stress" -ge 70 ]; then                                    # panic
-  faces=("😾" "🙀" "😾" "😿" "😾" "🙀" "😾" "🙀"); a=("🔥" "💢" "💥" "🔥" "💢" "💥" "🔥" "💢")
-elif [ "$stress" -ge 50 ]; then                                    # nervous
-  faces=("🙀" "😿" "🙀" "😿" "🙀" "😾" "🙀" "😿"); a=("💦" "°" "💦" "∘" "💦" "°" "💦" "∘")
-elif [ "$stress" -ge 30 ]; then                                    # alert
-  faces=("😼" "🐱" "😼" "😽" "😼" "🐱" "😼" "🐱"); a=("·" "‥" "…" "‥" "·" "‥" "…" "‥")
-else                                                                # happy
-  faces=("😺" "😸" "😺" "😹" "😺" "😸" "😻" "😸"); a=("♪" "♫" "♬" "♪" "♫" "♬" "♫" "♪")
+# Animal du jour (lun -> dim) ; les effets autour de lui disent l'humeur.
+ANIMALS=("🐱" "🦔" "🐼" "🦉" "🐧" "🐢" "🐙")
+dow=$(date +%u 2>/dev/null); case "$dow" in [1-7]) : ;; *) dow=1 ;; esac
+animal="${ANIMALS[$(( dow - 1 ))]}"
+if   [ "$stress" -ge 70 ]; then a=("🔥" "💢" "💥" "🔥" "💢" "💥" "🔥" "💢")   # panique
+elif [ "$stress" -ge 50 ]; then a=("💦" "°" "💦" "∘" "💦" "°" "💦" "∘")       # stressé
+elif [ "$stress" -ge 30 ]; then a=("·" "‥" "…" "‥" "·" "‥" "…" "‥")           # attentif
+else                            a=("♪" "♫" "♬" "♪" "♫" "♬" "♫" "♪")           # calme
 fi
-pet="${faces[$i]}${DIM}${a[$i]}${RST}"
+pet="${animal}${DIM}${a[$i]}${RST}"
 
 # ---- assemble: logical groups joined by dim │ separators -------------------
 #   🦄 Model effort │ 🎯 wk today pace trend │ 🧠 ctx +/-lines │ 🔥 5h reset │ pet

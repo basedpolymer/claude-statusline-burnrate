@@ -65,7 +65,7 @@ git clone https://github.com/Gui-Gou/claude-statusline-burnrate && cd claude-sta
 | `SL_DAY_START` | `2` | Hour your day flips (2 = 2am) |
 | `SL_SLEEP_HOURS` | `6` | Hours after that spent asleep — zero-weight in the pacing math |
 
-Colors, thresholds, mascots, cat moods: each is a short `case` block in ~300 lines of commented bash. Make it yours.
+Colors, thresholds, mascots, live meter icons (battery, moon, clock), animal of the day: each is a short `case` block in ~300 lines of commented bash. Make it yours.
 
 ---
 
