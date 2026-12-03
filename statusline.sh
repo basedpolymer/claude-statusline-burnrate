@@ -7,6 +7,8 @@
 #   🎻/🖋️/🎋/🦊/♊️/⚡️/🧬 = mascotte : Opus, Sonnet, Haiku, Fable, Gemini, Flash, GPT
 #   │        = dim group separators: model │ weekly │ session │ 5h │ pet
 #   🎯 wk%   = REAL weekly plan usage, straight from rate_limits.seven_day
+#   🦊 N%    = Fable's own weekly cap, shown only while the model is Fable
+#             (fetched from the usage endpoint: not in the payload)
 #   today%t  = % of TODAY'S share of the weekly glide still available. The
 #             ideal burn is a line from 0% at the weekly reset to 100% at the
 #             next, drawn over AWAKE hours only: "days" run day-start to
@@ -144,6 +146,47 @@ if [ -z "$eff" ]; then
   esac
 fi
 model="${model%% (*}"
+
+# ---- Fable's own weekly quota ------------------------------------------------
+# Fable has a separate weekly cap on top of the plan's, but the status-line
+# payload only carries five_hour and seven_day. The cap lives in the usage
+# endpoint (/api/oauth/usage) as a limits[] row: kind "weekly_scoped",
+# scope.model.display_name "Fable". While the model is Fable, fetch it in the
+# background with Claude Code's own OAuth token (macOS keychain, else
+# ~/.claude/.credentials.json), cache it SL_FABLE_TTL seconds (default 120),
+# and show what the cache holds. SL_FABLE_QUOTA=0 turns it off.
+fq=""
+case "$(printf '%s' "$model" | tr '[:upper:]' '[:lower:]')" in *fable*)
+  if [ "${SL_FABLE_QUOTA:-1}" != "0" ] && [ -z "$agyq" ] && command -v curl >/dev/null 2>&1; then
+    FCACHE="$CACHE/fable-quota.cache"
+    now_ts=$(date +%s)
+    last_mod=$(stat -f %m "$FCACHE" 2>/dev/null || stat -c %Y "$FCACHE" 2>/dev/null || echo 0)
+    if [ $(( now_ts - last_mod )) -ge "${SL_FABLE_TTL:-120}" ]; then
+      touch "$FCACHE" 2>/dev/null   # claims the refresh: one fetch per TTL
+      (
+        creds=$(security find-generic-password -s "Claude Code-credentials" -w 2>/dev/null \
+                || cat "$HOME/.claude/.credentials.json" 2>/dev/null)
+        tok=$(printf '%s' "$creds" | jq -r '.claudeAiOauth.accessToken // empty' 2>/dev/null)
+        [ -n "$tok" ] || exit 0
+        curl -s -m 8 https://api.anthropic.com/api/oauth/usage \
+          -H "Authorization: Bearer $tok" -H "anthropic-beta: oauth-2025-04-20" 2>/dev/null \
+        | jq -r 'first(.limits[]? | select(.kind == "weekly_scoped"
+                   and (.scope.model.display_name // "" | test("^fable"; "i"))))
+                 | [(.percent_precise // .percent), (.resets_at // "" | sub("(\\.[0-9]+)?(\\+00:00|Z)$"; "Z") | fromdateiso8601? // "")]
+                 | map(tostring) | join(" ")' > "$FCACHE.tmp" 2>/dev/null \
+        && [ -s "$FCACHE.tmp" ] && mv -f "$FCACHE.tmp" "$FCACHE"
+        rm -f "$FCACHE.tmp"
+      ) >/dev/null 2>&1 &
+    fi
+    if [ -s "$FCACHE" ]; then
+      read -r fqv fqr < "$FCACHE"
+      # Ignore a value from a week that has already reset.
+      case "$fqv" in ''|*[!0-9.]*) : ;; *)
+        if [ -z "$fqr" ] || [ "$fqr" -gt "$now_ts" ] 2>/dev/null; then fq=$(printf '%.0f' "$fqv"); fi ;;
+      esac
+    fi
+  fi ;;
+esac
 
 DIM=$'\e[2m'; GRN=$'\e[32m'; YEL=$'\e[33m'; ORG=$'\e[38;5;208m'; RED=$'\e[31m'; CYAN=$'\e[36m'; RST=$'\e[0m'; esc=$'\e'
 
@@ -393,7 +436,7 @@ fi
 # Frames advance once per status-line render, so the pet is lively while Claude
 # is working and rests when idle. Mood = worst of context / 5h / weekly usage.
 pet=""; stress=0
-for v in "$p" "$p5" "$p7"; do
+for v in "$p" "$p5" "$p7" "$fq"; do
   case "$v" in ''|*[!0-9]*) : ;; *) [ "$v" -gt "$stress" ] && stress="$v" ;; esac
 done
 # 8 frames; the face itself animates (blinks / changes) and the effect char is
@@ -422,6 +465,8 @@ g2="${week}"
 [ -n "$today" ] && g2="${g2:+${g2} }${today}"
 [ -n "$pace" ]  && g2="${g2:+${g2} }${pace}"
 [ -n "$trend" ] && g2="${g2:+${g2} }${trend}"
+# Fable's own weekly cap, only while on Fable (see its section above)
+[ -n "$fq" ]    && g2="${g2:+${g2} }$(plancol "$fq")🦊 ${fq}%${RST}"
 g3="${ctx}"
 [ -n "$lines" ] && g3="${g3:+${g3} }${lines}"
 g4="${burn}"

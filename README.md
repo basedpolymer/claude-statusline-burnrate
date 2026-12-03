@@ -64,6 +64,8 @@ git clone https://github.com/basedpolymer/claude-statusline-burnrate && cd claud
 |---|---|---|
 | `SL_DAY_START` | `2` | Hour your day flips (2 = 2am) |
 | `SL_SLEEP_HOURS` | `6` | Hours after that spent asleep — zero-weight in the pacing math |
+| `SL_FABLE_QUOTA` | `1` | While on Fable, show its own weekly cap (`🦊 87%`) after the weekly meters. The payload doesn't carry it, so it comes from the usage endpoint, using Claude Code's own login token; `0` turns this off |
+| `SL_FABLE_TTL` | `120` | Seconds between two reads of that endpoint, done in the background |
 
 Colors, thresholds, mascots, live meter icons (battery, moon, clock), animal of the day: each is a short `case` block in ~300 lines of commented bash. Make it yours.
 
