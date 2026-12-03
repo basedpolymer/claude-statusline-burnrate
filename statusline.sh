@@ -3,7 +3,7 @@
 # weekly-limit math: real rate_limits data, today's share of the week,
 # sustainable burn rate, sleep-aware pacing. Every meter color-coded.
 #
-# Renders:  🦄 Model effort │ 🎯 wk% today%t pace%/d trend │ 🧠 ctx% +add/-rem │ 🔥 5h% reset │ pet
+# Renders:  🦄 Model effort │ 🎯 wk% today%t pace%/d trend │ 🧠 ctx +add/-rem │ 🔥 5h% reset │ pet
 #   🎻/🖋️/🎋/🦊/♊️/⚡️/🧬 = mascotte : Opus, Sonnet, Haiku, Fable, Gemini, Flash, GPT
 #   │        = dim group separators: model │ weekly │ session │ 5h │ pet
 #   🎯 wk%   = REAL weekly plan usage, straight from rate_limits.seven_day
@@ -30,7 +30,8 @@
 #             while asleep). Goal = land at 100% exactly when the week resets.
 #             ▲+N red = ahead (will cap early), ▼-N cyan = behind (leaving
 #             sub unused), ✓ = ±3.
-#   🧠       = how full THIS chat's context window is (resets on /clear or compact)
+#   🧠       = tokens in THIS chat's context window, e.g. 52k (resets on /clear
+#             or compact); moon and color still follow the % of the window
 #   +add/-rem= lines changed this session (.cost), shown only once edits exist
 #   🔥       = REAL 5-hour plan usage + time until its reset
 #   pet      = animated cat; mood = the worst of the three meters above
@@ -238,7 +239,14 @@ reset_str() {  # unix ts -> "1h41m" / "12m" time remaining
 ctx=""
 if [ -n "$cpct" ]; then
   p=$(printf '%.0f' "$cpct")
-  ctx="$(ctxcol "$p")$(moon "$p") ${p}%${RST}"
+  # Show tokens (52k) rather than %; color and moon still follow the %.
+  # Falls back to the % when the payload has no context_window_size.
+  cval="${p}%"
+  case "$cwsz" in ''|*[!0-9.]*) : ;; *)
+    cval=$(awk -v pc="$cpct" -v sz="$cwsz" 'BEGIN{ t = pc * sz / 100
+      if (t >= 1e6) printf "%.1fM", t/1e6; else if (t >= 1000) printf "%.0fk", t/1000; else printf "%.0f", t }') ;;
+  esac
+  ctx="$(ctxcol "$p")$(moon "$p") ${cval}${RST}"
 fi
 
 # ---- 5-hour plan usage (real, from rate_limits) ---------------------------

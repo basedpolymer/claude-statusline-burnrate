@@ -14,7 +14,7 @@ payload() {  # model effort ctx% 5h% wk% cost
         --argjson r5r "$(( now + 4920 ))" --argjson r7r "$(( now + 302400 ))" '
     { model: { display_name: $m },
       effort: { level: $e },
-      context_window: { used_percentage: $ctx },
+      context_window: { used_percentage: $ctx, context_window_size: 200000 },
       rate_limits: { five_hour: { used_percentage: $r5, resets_at: $r5r },
                      seven_day: { used_percentage: $r7, resets_at: $r7r } },
       cost: { total_cost_usd: $cost, total_lines_added: 128, total_lines_removed: 43 },
