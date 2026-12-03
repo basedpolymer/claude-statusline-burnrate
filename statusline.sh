@@ -7,7 +7,7 @@
 #   🎻/🖋️/🎋/🦊/♊️/⚡️/🧬 = mascotte : Opus, Sonnet, Haiku, Fable, Gemini, Flash, GPT
 #   │        = dim group separators: model │ weekly │ session │ 5h │ pet
 #   🎯 wk%   = REAL weekly plan usage, straight from rate_limits.seven_day
-#   🦊 N%    = Fable's own weekly cap, shown only while the model is Fable
+#   🦊 … N%  = Fable's own weekly cap, after the effort, only while on Fable
 #             (fetched from the usage endpoint: not in the payload)
 #   today%t  = % of TODAY'S share of the weekly glide still available. The
 #             ideal burn is a line from 0% at the weekly reset to 100% at the
@@ -461,12 +461,12 @@ pet="${animal}${DIM}${a[$i]}${RST}"
 SEP=" ${DIM}│${RST} "
 g1=""
 [ -n "$model" ] && g1="${memoji} $(rainbow "$model")${eff:+ ${effc}${eff}${RST}}"
+# Fable's own weekly cap, right after the effort: the model's 🦊 already names it
+[ -n "$fq" ] && g1="${g1:+${g1} }$(plancol "$fq")${fq}%${RST}"
 g2="${week}"
 [ -n "$today" ] && g2="${g2:+${g2} }${today}"
 [ -n "$pace" ]  && g2="${g2:+${g2} }${pace}"
 [ -n "$trend" ] && g2="${g2:+${g2} }${trend}"
-# Fable's own weekly cap, only while on Fable (see its section above)
-[ -n "$fq" ]    && g2="${g2:+${g2} }$(plancol "$fq")🦊 ${fq}%${RST}"
 g3="${ctx}"
 [ -n "$lines" ] && g3="${g3:+${g3} }${lines}"
 g4="${burn}"
