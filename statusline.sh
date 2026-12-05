@@ -38,6 +38,8 @@
 #   +add/-rem= lines changed this session (.cost), shown only once edits exist
 #   🕛       = REAL 5-hour plan usage + time until its reset (the clock
 #             shows the time elapsed in the window, 🕛 -> 🕔)
+#   🙈/🐵    = focus view (/focus) on / off: the monkey hides the diffs and
+#             tool calls, or sees everything. Click it to toggle (Rex)
 #   pet      = animal of the day; mood = the worst of the meters above
 #   Clickable: in a Rex pane, segments are OSC 8 links (see tools/click).
 #
@@ -469,6 +471,20 @@ else                            a=("♪" "♫" "♬" "♪" "♫" "♬" "♫" "�
 fi
 pet="${animal}${DIM}${a[$i]}${RST}"
 
+# ---- focus view (/focus): 🙈 on = only prompt, summary, reply; 🐵 off ------
+# /focus stores its state as "briefTranscript" in ~/.claude.json; a
+# "viewMode": "focus" in settings.json forces it on. Neither is in the payload.
+focus=""
+if [ "${SL_FOCUS:-1}" != "0" ]; then
+  cfgdir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+  if grep -qE '"viewMode"[[:space:]]*:[[:space:]]*"focus"' "$cfgdir/settings.json" 2>/dev/null \
+     || grep -qE '"briefTranscript"[[:space:]]*:[[:space:]]*true' "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" 2>/dev/null; then
+    focus=$(slink focus "🙈")
+  else
+    focus=$(slink focus "🐵")
+  fi
+fi
+
 # ---- assemble: logical groups joined by dim │ separators -------------------
 #   🦄 Model effort │ 🎯 wk today pace trend │ 🧠 ctx +/-lines │ 🔥 5h reset │ pet
 # Group 1 = model, 2 = weekly plan, 3 = this session, 4 = 5h window.
@@ -488,7 +504,7 @@ g3="${ctx}"
 [ -n "$lines" ] && g3="${g3:+${g3} }${lines}"
 g4="${burn}"
 out=""
-for g in "$g1" "$g2" "$g3" "$g4" "$pet"; do
+for g in "$g1" "$g2" "$g3" "$g4" "$focus" "$pet"; do
   [ -n "$g" ] && out="${out:+${out}${SEP}}${g}"
 done
 printf '%s' "$out"

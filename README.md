@@ -78,7 +78,7 @@ git clone https://github.com/basedpolymer/claude-statusline-burnrate && cd claud
 
 ### Clickable segments (macOS + Rex)
 
-In a Rex pane, segments are links that type a slash command into that pane's Claude Code: model → `/model`, effort → `/effort`, 🧠 context → `/context`, weekly and 5h meters → `/usage`. From a clone of this repo, run `tools/click/install.sh` once: it builds `~/Applications/Claude Slash.app`, the handler of the `ccslash://` links. Any page can fire such a link, so the handler only accepts that closed list of commands. It types `/command ` with a trailing space, which closes Claude Code's suggestion menu: Return then runs that command, never another suggestion. Outside Rex the line stays plain text.
+In a Rex pane, segments are links that type a slash command into that pane's Claude Code: model → `/model`, effort → `/effort`, 🧠 context → `/context`, weekly and 5h meters → `/usage`, 🙈/🐵 → `/focus` (focus view on/off: only your prompt, the summary and the reply; set `SL_FOCUS=0` to hide it). From a clone of this repo, run `tools/click/install.sh` once: it builds `~/Applications/Claude Slash.app`, the handler of the `ccslash://` links. Any page can fire such a link, so the handler only accepts that closed list of commands. It types `/command ` with a trailing space, which closes Claude Code's suggestion menu: Return then runs that command, never another suggestion. Outside Rex the line stays plain text.
 
 Colors, thresholds, mascots, live meter icons (battery, moon, clock), animal of the day: each is a short `case` block in ~500 lines of commented bash. `tools/make-images.sh` rebuilds the images above. Make it yours.
 
