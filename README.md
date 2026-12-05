@@ -66,6 +66,11 @@ git clone https://github.com/basedpolymer/claude-statusline-burnrate && cd claud
 | `SL_SLEEP_HOURS` | `6` | Hours after that spent asleep — zero-weight in the pacing math |
 | `SL_FABLE_QUOTA` | `1` | While on Fable, show its own weekly cap after the effort (`🦊 Fable 5.2 high 87%`). The payload doesn't carry it, so it comes from the usage endpoint, using Claude Code's own login token; `0` turns this off |
 | `SL_FABLE_TTL` | `120` | Seconds between two reads of that endpoint, done in the background |
+| `SL_CLICK` | `1` | Clickable segments (see below); `0` turns them off |
+
+### Clickable segments (macOS + [Rex](https://rex.superlogical.com))
+
+In a Rex pane, segments are links that type a slash command into that pane's Claude Code: model → `/model`, effort → `/effort`, 🧠 context → `/context`, weekly and 5h meters → `/usage`. Run `tools/click/install.sh` once: it builds `~/Applications/Claude Slash.app`, the handler of the `ccslash://` links. Any page can fire such a link, so the handler only accepts that closed list of commands. Outside Rex the line stays plain text.
 
 Colors, thresholds, mascots, live meter icons (battery, moon, clock), animal of the day: each is a short `case` block in ~300 lines of commented bash. Make it yours.
 

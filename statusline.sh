@@ -272,6 +272,17 @@ pacecol() { # sustainable %/day vs the ~14%/day even-burn baseline (100%÷7d).
   elif [ "$1" -ge 5  ]; then printf '%s' "$ORG"   # tight
   else                       printf '%s' "$RED"; fi # forced hard slowdown
 }
+# Clickable segments: in a Rex pane, wrap a segment in an OSC 8 link
+# ccslash://<command>/<pane uuid>; the "Claude Slash" app (tools/click/install.sh)
+# types /<command> into that pane. Elsewhere (no REX_BLOCK) text stays plain.
+# SL_CLICK=0 turns it off.
+slink() {  # slink <command> <text>
+  if [ -n "$REX_BLOCK" ] && [ "${SL_CLICK:-1}" != "0" ]; then
+    printf '%s]8;;ccslash://%s/%s%s\\%s%s]8;;%s\\' "$esc" "$1" "${REX_BLOCK#block:}" "$esc" "$2" "$esc" "$esc"
+  else
+    printf '%s' "$2"
+  fi
+}
 reset_str() {  # unix ts -> "1h41m" / "12m" time remaining
   [ -z "$1" ] && return
   rem=$(( ($1 - $(date +%s)) / 60 )); [ "$rem" -lt 0 ] && rem=0
@@ -289,7 +300,7 @@ if [ -n "$cpct" ]; then
     cval=$(awk -v pc="$cpct" -v sz="$cwsz" 'BEGIN{ t = pc * sz / 100
       if (t >= 1e6) printf "%.1fM", t/1e6; else if (t >= 1000) printf "%.0fk", t/1000; else printf "%.0f", t }') ;;
   esac
-  ctx="$(ctxcol "$p")$(moon "$p") ${cval}${RST}"
+  ctx=$(slink context "$(ctxcol "$p")$(moon "$p") ${cval}${RST}")
 fi
 
 # ---- 5-hour plan usage (real, from rate_limits) ---------------------------
@@ -298,6 +309,7 @@ if [ -n "$r5" ]; then
   p5=$(printf '%.0f' "$r5")
   burn="$(plancol "$p5")$(clock "$r5reset") ${p5}%${RST}"
   rs=$(reset_str "$r5reset"); [ -n "$rs" ] && burn="${burn} ${DIM}${rs}${RST}"
+  burn=$(slink usage "$burn")
 fi
 
 # ---- sub-tick interpolation for the weekly % -------------------------------
@@ -460,13 +472,14 @@ pet="${animal}${DIM}${a[$i]}${RST}"
 # dangling │ when a data source is missing (old CC version, no edits yet...).
 SEP=" ${DIM}│${RST} "
 g1=""
-[ -n "$model" ] && g1="${memoji} $(rainbow "$model")${eff:+ ${effc}${eff}${RST}}"
+[ -n "$model" ] && g1=$(slink model "${memoji} $(rainbow "$model")")${eff:+ $(slink effort "${effc}${eff}${RST}")}
 # Fable's own weekly cap, right after the effort: the model's 🦊 already names it
-[ -n "$fq" ] && g1="${g1:+${g1} }$(plancol "$fq")${fq}%${RST}"
+[ -n "$fq" ] && g1="${g1:+${g1} }$(slink usage "$(plancol "$fq")${fq}%${RST}")"
 g2="${week}"
 [ -n "$today" ] && g2="${g2:+${g2} }${today}"
 [ -n "$pace" ]  && g2="${g2:+${g2} }${pace}"
 [ -n "$trend" ] && g2="${g2:+${g2} }${trend}"
+[ -n "$g2" ] && g2=$(slink usage "$g2")
 g3="${ctx}"
 [ -n "$lines" ] && g3="${g3:+${g3} }${lines}"
 g4="${burn}"
