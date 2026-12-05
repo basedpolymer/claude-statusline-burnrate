@@ -68,7 +68,7 @@ git clone https://github.com/basedpolymer/claude-statusline-burnrate && cd claud
 | `SL_FABLE_TTL` | `120` | Seconds between two reads of that endpoint, done in the background |
 | `SL_CLICK` | `1` | Clickable segments (see below); `0` turns them off |
 
-### Clickable segments (macOS + [Rex](https://rex.superlogical.com))
+### Clickable segments (macOS + Rex)
 
 In a Rex pane, segments are links that type a slash command into that pane's Claude Code: model → `/model`, effort → `/effort`, 🧠 context → `/context`, weekly and 5h meters → `/usage`. Run `tools/click/install.sh` once: it builds `~/Applications/Claude Slash.app`, the handler of the `ccslash://` links. Any page can fire such a link, so the handler only accepts that closed list of commands. Outside Rex the line stays plain text.
 
