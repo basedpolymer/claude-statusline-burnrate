@@ -3,10 +3,11 @@
 # weekly-limit math: real rate_limits data, today's share of the week,
 # sustainable burn rate, sleep-aware pacing. Every meter color-coded.
 #
-# Renders:  🦄 Model effort │ 🎯 wk% today%t pace%/d trend │ 🧠 ctx +add/-rem │ 🔥 5h% reset │ pet
+# Renders:  🦊 Model effort [Fable%] │ 🔋 wk% today%t pace%/d trend │ 🌑 ctx +add/-rem │ 🕛 5h% reset │ pet
 #   🎻/🖋️/🎋/🦊/♊️/⚡️/🧬 = mascotte : Opus, Sonnet, Haiku, Fable, Gemini, Flash, GPT
 #   │        = dim group separators: model │ weekly │ session │ 5h │ pet
-#   🎯 wk%   = REAL weekly plan usage, straight from rate_limits.seven_day
+#   🔋 wk%   = REAL weekly plan usage, straight from rate_limits.seven_day
+#             (🔋 -> 🪫 at 70%)
 #   🦊 … N%  = Fable's own weekly cap, after the effort, only while on Fable
 #             (fetched from the usage endpoint: not in the payload)
 #   today%t  = % of TODAY'S share of the weekly glide still available. The
@@ -32,11 +33,13 @@
 #             while asleep). Goal = land at 100% exactly when the week resets.
 #             ▲+N red = ahead (will cap early), ▼-N cyan = behind (leaving
 #             sub unused), ✓ = ±3.
-#   🧠       = tokens in THIS chat's context window, e.g. 52k (resets on /clear
+#   🌑       = tokens in THIS chat's context window, e.g. 52k (resets on /clear
 #             or compact); moon and color still follow the % of the window
 #   +add/-rem= lines changed this session (.cost), shown only once edits exist
-#   🔥       = REAL 5-hour plan usage + time until its reset
-#   pet      = animated cat; mood = the worst of the three meters above
+#   🕛       = REAL 5-hour plan usage + time until its reset (the clock
+#             shows the time elapsed in the window, 🕛 -> 🕔)
+#   pet      = animal of the day; mood = the worst of the meters above
+#   Clickable: in a Rex pane, segments are OSC 8 links (see tools/click).
 #
 # NOTE on animation cadence: this script only runs when Claude Code re-renders
 # the status line (event-driven: often while streaming, never while idle).
@@ -46,8 +49,9 @@
 # earlier version estimated 5h burn with the `ccusage` npm tool against a p90
 # "heavy-block" budget — a proxy that needed node + a background cache and read
 # low because of outlier blocks. Once Claude Code exposed rate_limits (v2.1.x)
-# that whole machinery was deleted: this script is now pure jq + awk, zero
-# external deps beyond jq. Per-field gotchas are commented at their code sites.
+# that whole machinery was deleted: this script is now pure jq + awk. Its only
+# hard dep is jq; curl (Fable's cap) and python3 (Antigravity) are optional.
+# Per-field gotchas are commented at their code sites.
 
 # ---- tunables ---------------------------------------------------------------
 SL_DAY_START="${SL_DAY_START:-2}"      # your "day" flips at this hour (2 = 2am)

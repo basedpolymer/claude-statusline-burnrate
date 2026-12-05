@@ -11,10 +11,11 @@ hero_ansi() {
   printf '🦊 '
   printf '%s[38;5;135mF%s[38;5;141ma%s[38;5;177mb%s[38;5;201ml%s[38;5;171me%s[38;5;135m %s[38;5;99m5%s[0m' "$E" "$E" "$E" "$E" "$E" "$E" "$E" "$E"
   printf ' %s[38;5;214mhigh%s[0m' "$E" "$E"
+  printf ' %s[33m41%%%s[0m' "$E" "$E"
   printf ' %s[2m│%s[0m ' "$E" "$E"
   printf '%s[33m🔋 32%%%s[0m %s[32m72%%t%s[0m %s[32m17%%/d%s[0m %s[36m▼-11%s[0m' "$E" "$E" "$E" "$E" "$E" "$E" "$E" "$E"
   printf ' %s[2m│%s[0m ' "$E" "$E"
-  printf '%s[32m🌑 10%%%s[0m %s[32m+503%s[0m/%s[31m-16%s[0m' "$E" "$E" "$E" "$E" "$E" "$E"
+  printf '%s[32m🌑 20k%s[0m %s[32m+503%s[0m/%s[31m-16%s[0m' "$E" "$E" "$E" "$E" "$E" "$E"
   printf ' %s[2m│%s[0m ' "$E" "$E"
   printf '%s[32m🕛 1%%%s[0m %s[2m4h54m%s[0m' "$E" "$E" "$E" "$E"
   printf ' %s[2m│%s[0m ' "$E" "$E"
@@ -57,17 +58,22 @@ HTML
 hero_ansi | python3 "$SCRATCH/ansi2html.py" > "$SCRATCH/_hero.htmlfrag"
 page "$SCRATCH/_hero.htmlfrag" "$REPO/assets/screenshot.png" "2200,560" 21 flex-start
 
-# states: label + line pairs from the real demo script
+# states: label + line pairs from the real demo script.
+# fhome() = a throwaway HOME whose Fable-cap cache is fresh, so the script
+# shows that cap without fetching it; SL_CLICK=0 keeps OSC 8 links out.
+fhome() { local h; h=$(mktemp -d); mkdir -p "$h/.claude/.cache"
+  printf '%s %s' "$1" "$(( $(date +%s) + 520000 ))" > "$h/.claude/.cache/fable-quota.cache"; printf '%s' "$h"; }
+export SL_CLICK=0
 D=$'\e[2m'
 {
   printf '@@LBL@@fresh week\n'
-  jq -n --argjson t "$(date +%s)" '{model:{display_name:"Fable 5"},effort:{level:"medium"},context_window:{used_percentage:8},rate_limits:{five_hour:{used_percentage:5,resets_at:($t+17900)},seven_day:{used_percentage:3,resets_at:($t+520000)}},cost:{total_cost_usd:0.4,total_lines_added:0,total_lines_removed:0},session_id:"demo"}' | HOME=$(mktemp -d) SL_DAY_START=14 bash "$REPO/statusline.sh"; echo; echo
+  jq -n --argjson t "$(date +%s)" '{model:{display_name:"Fable 5"},effort:{level:"medium"},context_window:{used_percentage:8,context_window_size:200000},rate_limits:{five_hour:{used_percentage:5,resets_at:($t+17900)},seven_day:{used_percentage:3,resets_at:($t+520000)}},cost:{total_cost_usd:0.4,total_lines_added:0,total_lines_removed:0},session_id:"demo"}' | HOME=$(fhome 4) SL_DAY_START=14 bash "$REPO/statusline.sh"; echo; echo
   printf '@@LBL@@cruising\n'
-  jq -n --argjson t "$(date +%s)" '{model:{display_name:"Opus 4.8"},effort:{level:"high"},context_window:{used_percentage:24},rate_limits:{five_hour:{used_percentage:41,resets_at:($t+4920)},seven_day:{used_percentage:22,resets_at:($t+380000)}},cost:{total_cost_usd:3.2,total_lines_added:128,total_lines_removed:43},session_id:"demo"}' | HOME=$(mktemp -d) SL_DAY_START=14 bash "$REPO/statusline.sh"; echo; echo
+  jq -n --argjson t "$(date +%s)" '{model:{display_name:"Opus 4.8"},effort:{level:"high"},context_window:{used_percentage:24,context_window_size:200000},rate_limits:{five_hour:{used_percentage:41,resets_at:($t+4920)},seven_day:{used_percentage:22,resets_at:($t+380000)}},cost:{total_cost_usd:3.2,total_lines_added:128,total_lines_removed:43},session_id:"demo"}' | HOME=$(mktemp -d) SL_DAY_START=14 bash "$REPO/statusline.sh"; echo; echo
   printf '@@LBL@@getting warm\n'
-  jq -n --argjson t "$(date +%s)" '{model:{display_name:"Sonnet 5"},effort:{level:"medium"},context_window:{used_percentage:51},rate_limits:{five_hour:{used_percentage:58,resets_at:($t+4920)},seven_day:{used_percentage:47,resets_at:($t+250000)}},cost:{total_cost_usd:7.1,total_lines_added:128,total_lines_removed:43},session_id:"demo"}' | HOME=$(mktemp -d) SL_DAY_START=14 bash "$REPO/statusline.sh"; echo; echo
+  jq -n --argjson t "$(date +%s)" '{model:{display_name:"Sonnet 5"},effort:{level:"medium"},context_window:{used_percentage:51,context_window_size:200000},rate_limits:{five_hour:{used_percentage:58,resets_at:($t+4920)},seven_day:{used_percentage:47,resets_at:($t+250000)}},cost:{total_cost_usd:7.1,total_lines_added:128,total_lines_removed:43},session_id:"demo"}' | HOME=$(mktemp -d) SL_DAY_START=14 bash "$REPO/statusline.sh"; echo; echo
   printf '@@LBL@@over budget\n'
-  jq -n --argjson t "$(date +%s)" '{model:{display_name:"Haiku 4.5"},effort:{level:"low"},context_window:{used_percentage:72},rate_limits:{five_hour:{used_percentage:88,resets_at:($t+4920)},seven_day:{used_percentage:76,resets_at:($t+230000)}},cost:{total_cost_usd:12.6,total_lines_added:128,total_lines_removed:43},session_id:"demo"}' | HOME=$(mktemp -d) SL_DAY_START=14 bash "$REPO/statusline.sh"; echo
+  jq -n --argjson t "$(date +%s)" '{model:{display_name:"Haiku 4.5"},effort:{level:"low"},context_window:{used_percentage:72,context_window_size:200000},rate_limits:{five_hour:{used_percentage:88,resets_at:($t+4920)},seven_day:{used_percentage:76,resets_at:($t+230000)}},cost:{total_cost_usd:12.6,total_lines_added:128,total_lines_removed:43},session_id:"demo"}' | HOME=$(mktemp -d) SL_DAY_START=14 bash "$REPO/statusline.sh"; echo
 } > "$SCRATCH/_states.ansi"
 python3 "$SCRATCH/ansi2html.py" < "$SCRATCH/_states.ansi" | sed -E "s|<span>@@LBL@@([^<]*)</span>|<span class=\"lbl\">\\1</span>|" > "$SCRATCH/_states.htmlfrag"
 page "$SCRATCH/_states.htmlfrag" "$REPO/assets/states.png" "1800,1150" 16 flex-start

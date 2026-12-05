@@ -7,6 +7,10 @@ cd "$(dirname "$0")"
 
 export HOME="$(mktemp -d)"   # keep demo cache away from your real ~/.claude
 now=$(date +%s)
+# A fresh fake Fable-cap cache: the Fable lines show that cap without the
+# script reading your login token or calling the usage endpoint.
+mkdir -p "$HOME/.claude/.cache"
+printf '41 %s' "$(( now + 302400 ))" > "$HOME/.claude/.cache/fable-quota.cache"
 
 payload() {  # model effort ctx% 5h% wk% cost
   jq -n --arg m "$1" --arg e "$2" \
