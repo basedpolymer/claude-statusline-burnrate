@@ -73,6 +73,7 @@ git clone https://github.com/basedpolymer/claude-statusline-burnrate && cd claud
 | `SL_FABLE_QUOTA` | `1` | While on Fable, show its own weekly cap after the effort (`🦊 Fable 5.2 high 87%`). The payload doesn't carry it, so it comes from the usage endpoint, using Claude Code's own login token; `0` turns this off |
 | `SL_FABLE_TTL` | `120` | Seconds between two reads of that endpoint, done in the background |
 | `SL_CLICK` | `1` | Clickable segments (see below); `0` turns them off |
+| `SL_GRADIENT` | `25` | Weight in % of the rainbow that sweeps the whole line and tints every colored item (dim separators take twice as much); `0` turns it off. Needs perl |
 | `SL_AGY_BIN` | `agy` on the `PATH`, else `~/.local/bin/agy` | Antigravity CLI: when the payload has no `rate_limits` (Antigravity, Gemini models), the 5h and weekly meters come from its `/usage`, read in the background |
 | `SL_AGY_TTL` | `180` | Seconds between two of those reads |
 

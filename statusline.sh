@@ -42,6 +42,7 @@
 #             diff under the microscope. Click it to toggle (Rex)
 #   pet      = animal of the day; mood = the worst of the meters above
 #   Clickable: in a Rex pane, segments are OSC 8 links (see tools/click).
+#   Gradient: a drifting rainbow tints the whole line (SL_GRADIENT %, 25).
 #
 # NOTE on animation cadence: this script only runs when Claude Code re-renders
 # the status line (event-driven: often while streaming, never while idle).
@@ -507,4 +508,55 @@ out=""
 for g in "$g1" "$g2" "$g3" "$g4" "$focus" "$pet"; do
   [ -n "$g" ] && out="${out:+${out}${SEP}}${g}"
 done
+
+# ---- whole-line gradient ----------------------------------------------------
+# A rainbow sweeps the whole line, drifting one step per render, and is mixed
+# into every colored character at SL_GRADIENT % (default 25): each meter keeps
+# its own color, tinted by where it sits on the line. Dim text (separators, the
+# pet's mood) takes the gradient at twice that weight and stays dim; text with
+# no color of its own is left alone (it must work on light and dark themes).
+# OSC 8 links pass through. Needs perl (always on macOS); SL_GRADIENT=0 = off.
+SL_GRADIENT="${SL_GRADIENT:-25}"
+if [ "$SL_GRADIENT" != "0" ] && command -v perl >/dev/null 2>&1; then
+  out=$(printf '%s' "$out" | SL_G="$SL_GRADIENT" SL_FN="$fn" perl -CS -e '
+    use strict; use warnings;
+    my $w = ($ENV{SL_G} // 25) / 100; $w = 1 if $w > 1; $w = 0 if $w < 0;
+    my $wd = $w * 2 > 1 ? 1 : $w * 2;
+    my $fn = $ENV{SL_FN} // 0;
+    local $/; my $s = <STDIN>; $s = "" unless defined $s;
+    my @tok;
+    while ($s =~ /\G(\e\][^\e\a]*(?:\e\\|\a)|\e\[[0-9;]*m|\X)/gcs) { push @tok, $1 }
+    my $n = grep { !/^\e/ } @tok; $n ||= 1;
+    my @c16 = ([0,0,0],[230,80,75],[90,200,110],[225,190,70],[70,130,230],[200,100,210],[70,195,210],[200,200,200],
+               [127,127,127],[255,95,95],[95,255,95],[255,255,95],[95,135,255],[255,95,255],[95,255,255],[255,255,255]);
+    sub c256 { my $c = shift; return $c16[$c] if $c < 16;
+      if ($c < 232) { $c -= 16; my @v = (0,95,135,175,215,255); return [$v[int($c/36)], $v[int($c/6)%6], $v[$c%6]] }
+      my $g = 8 + 10 * ($c - 232); return [$g,$g,$g] }
+    sub grad { my $h = shift; $h -= 360 * int($h / 360); $h += 360 if $h < 0;
+      my ($sat, $val) = (0.75, 1.0); my $c = $val * $sat; my $x = $c * (1 - abs((($h / 60) % 2) + ($h / 60 - int($h / 60)) - 1)); my $m = $val - $c;
+      my @r = $h < 60 ? ($c,$x,0) : $h < 120 ? ($x,$c,0) : $h < 180 ? (0,$c,$x) : $h < 240 ? (0,$x,$c) : $h < 300 ? ($x,0,$c) : ($c,0,$x);
+      return [map { int(($_ + $m) * 255 + 0.5) } @r] }
+    my ($fg, $dim, $set, $i) = (undef, 0, 0, 0); my $o = "";
+    for my $t (@tok) {
+      if ($t =~ /^\e\]/) { $o .= $t; next }
+      if ($t =~ /^\e\[([0-9;]*)m$/) {
+        $o .= $t; my @p = split /;/, $1; @p = (0) unless @p;
+        while (@p) { my $q = shift @p; $q = 0 if $q eq "";
+          if    ($q == 0)  { ($fg, $dim, $set) = (undef, 0, 0) }
+          elsif ($q == 2)  { $dim = 1 } elsif ($q == 22) { $dim = 0 }
+          elsif ($q >= 30 && $q <= 37) { $fg = $c16[$q - 30] }
+          elsif ($q >= 90 && $q <= 97) { $fg = $c16[$q - 82] }
+          elsif ($q == 39) { $fg = undef }
+          elsif ($q == 38 && @p && $p[0] == 5) { shift @p; $fg = c256(shift(@p) // 7) }
+          elsif ($q == 38 && @p && $p[0] == 2) { shift @p; $fg = [map { shift(@p) // 0 } 1..3] } }
+        next }
+      my $g = grad(300 * $i / $n + 15 * $fn); $i++;
+      if ($t =~ /^\s$/) { $o .= $t; next }
+      my $a = defined $fg ? $w : $dim ? $wd : -1;
+      if ($a < 0) { if ($set) { $o .= "\e[39m"; $set = 0 } $o .= $t; next }
+      my $base = defined $fg ? $fg : [140,140,140];
+      my @m = map { int($base->[$_] * (1 - $a) + $g->[$_] * $a + 0.5) } 0..2;
+      $o .= "\e[38;2;$m[0];$m[1];$m[2]m$t"; $set = 1 }
+    print $o;' 2>/dev/null) || :
+fi
 printf '%s' "$out"
