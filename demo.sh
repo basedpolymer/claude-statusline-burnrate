@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Preview the status line without touching your real quota or cache.
 # Usage:  ./demo.sh          four moods, one line each
-#         ./demo.sh --live   animated loop (ctrl-c to stop) — the pet moves
+#         ./demo.sh --live   animated loop (ctrl-c to stop) — the mood moves
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -46,5 +46,5 @@ echo
 echo "getting warm:"
 render "Sonnet 5" medium 51 58 47 7.10
 echo
-echo "cat is not ok:"
+echo "not ok:"
 render "Haiku 4.5" low 72 88 76 12.60

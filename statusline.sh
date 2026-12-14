@@ -3,9 +3,9 @@
 # weekly-limit math: real rate_limits data, today's share of the week,
 # sustainable burn rate, sleep-aware pacing. Every meter color-coded.
 #
-# Renders:  🦊 Model effort [Fable%] │ 🔋 wk% today%t pace%/d trend │ 🌑 ctx +add/-rem │ 🕛 5h% reset │ 🔬 │ pet
+# Renders:  🦊♪ Model effort [Fable%] │ 🔋 wk% today%t pace%/d trend │ 🌑 ctx +add/-rem │ 🕛 5h% reset │ 🔬
 #   🎻/🖋️/🎋/🦊/♊️/⚡️/🧬 = mascot: Opus, Sonnet, Haiku, Fable, Gemini, Flash, GPT
-#   │        = dim group separators: model │ weekly │ session │ 5h │ focus │ pet
+#   │        = dim group separators: model │ weekly │ session │ 5h │ focus
 #   🔋 wk%   = REAL weekly plan usage, straight from rate_limits.seven_day
 #             (🔋 -> 🪫 at 70%)
 #   🦊 … N%  = Fable's own weekly cap, after the effort, only while on Fable
@@ -40,18 +40,19 @@
 #             shows the time elapsed in the window, 🕛 -> 🕔)
 #   🔭/🔬    = focus view (/focus) on / off: the big picture only, or every
 #             diff under the microscope. Click it to toggle (Rex)
-#   pet      = animal of the day; mood = the worst of the meters above
+#   ♪        = mood, right of the mascot: the worst of the meters above
+#             (♪ <30, … 30, 💦 50, 🔥 70)
 #   Clickable: in a Rex pane, segments are OSC 8 links (see tools/click).
 #   Gradient: a drifting rainbow tints the whole line (SL_GRADIENT %, 25).
 #
 # CADENCE: Claude Code runs this on every event (often while streaming) and,
 # with "refreshInterval": N in the statusLine settings, every N seconds even
-# when idle. Animations (rainbow drift, pet) advance one frame per render of
+# when idle. Animations (rainbow drift, mood) advance one frame per render of
 # THIS session: each session keeps its own frame counter.
 #
 # SPEED: every render costs time in every open session, so the script starts
 # as few programs as possible (each costs ~5 ms on macOS): one jq pass reads
-# the payload AND the clock (now, day-start, weekday), one awk does all the
+# the payload AND the clock (now, day-start), one awk does all the
 # weekly math, one grep reads the focus flag, one perl draws the gradient.
 # Helpers set the variable R instead of printing into $(...), which would
 # fork a subshell each time. ~35 ms a render, against ~130 ms before.
@@ -86,7 +87,7 @@ CACHE="$HOME/.claude/.cache"; [ -d "$CACHE" ] || mkdir -p "$CACHE" 2>/dev/null
 # IFS-whitespace, so `read` would collapse empty fields and misalign everything
 # after a missing value (no rate_limits on older CC, no effort...).
 # jq also gives the clock, so no `date` is started: now, today's day-start
-# (local time, SL_DAY_START o'clock) and the weekday (1 = Monday).
+# (local time, SL_DAY_START o'clock).
 # Also accepts Antigravity's quotas (.quota) and its effort in the model name.
 j=$(jq -r --argjson dsh "$SL_DAY_START" '
   def num: if type == "number" then . else null end;
@@ -129,12 +130,11 @@ j=$(jq -r --argjson dsh "$SL_DAY_START" '
       (if is_agy_host then "1" else "0" end),
       ($now | floor | tostring),
       (($now | floor) - ($lt[3] * 3600 + $lt[4] * 60 + ($lt[5] | floor)) + $dsh * 3600 | tostring),
-      ($now | strflocaltime("%u")),
       (.model.display_name // .model.id // "" | ascii_downcase) ] | join("\u001f")' 2>/dev/null)
 if [ -z "$j" ]; then  # no jq, or a payload it cannot read: say so, never a blank line
   printf '\e[2m🤖 status line: jq missing or bad payload\e[0m'; exit 0
 fi
-IFS=$'\x1f' read -r dir model pc ctok r5 r5reset r7 r7reset eff ladd lrem sid cost is_agy now anchor dow mlc <<< "$j"
+IFS=$'\x1f' read -r dir model pc ctok r5 r5reset r7 r7reset eff ladd lrem sid cost is_agy now anchor mlc <<< "$j"
 
 agyq=""
 [ "$is_agy" = "1" ] && agyq=1
@@ -512,25 +512,22 @@ if [ "${ladd:-0}" -gt 0 ] 2>/dev/null || [ "${lrem:-0}" -gt 0 ] 2>/dev/null; the
   lines="${GRN}+${ladd}${RST}/${RED}-${lrem}${RST}"
 fi
 
-# ---- companion pet (animated; reacts to the worst meter) ------------------
-# Frames advance once per render of this session, so the pet is lively while
+# ---- mood (animated; reacts to the worst meter), next to the model emoji ----
+# Frames advance once per render of this session, so it is lively while
 # Claude is working. Mood = worst of context / 5h / weekly / Fable usage.
 stress=0
 for v in "$pc" "$p5" "$p7" "$fq"; do
   case "$v" in ''|*[!0-9]*) : ;; *) [ "$v" -gt "$stress" ] && stress="$v" ;; esac
 done
-# 8 frames; the effect char is always present, so every single render visibly moves.
+# 8 frames; a char is always present, so every single render visibly moves.
+# All frames of a level are as wide (narrow ones padded): the line never jitters.
 i=$(( fn % 8 ))
-# Animal of the day (Mon -> Sun); the effects around it tell its mood.
-ANIMALS=("🐱" "🦔" "🐼" "🦉" "🐧" "🐢" "🐙")
-case "$dow" in [1-7]) : ;; *) dow=1 ;; esac
-animal="${ANIMALS[$(( dow - 1 ))]}"
 if   [ "$stress" -ge 70 ]; then a=("🔥" "💢" "💥" "🔥" "💢" "💥" "🔥" "💢")   # panic
-elif [ "$stress" -ge 50 ]; then a=("💦" "°" "💦" "∘" "💦" "°" "💦" "∘")       # stressed
+elif [ "$stress" -ge 50 ]; then a=("💦" "° " "💦" "∘ " "💦" "° " "💦" "∘ ")       # stressed
 elif [ "$stress" -ge 30 ]; then a=("·" "‥" "…" "‥" "·" "‥" "…" "‥")           # alert
 else                            a=("♪" "♫" "♬" "♪" "♫" "♬" "♫" "♪")           # calm
 fi
-pet="${animal}${DIM}${a[$i]}${RST}"
+mood="${DIM}${a[$i]}${RST}"
 
 # ---- focus view (/focus): 🔭 on = only prompt, summary, reply; 🔬 off ------
 # Claude Code's rule: a "viewMode" in the settings decides ("focus" = on), the
@@ -570,14 +567,14 @@ if [ "${SL_FOCUS:-1}" != "0" ]; then
 fi
 
 # ---- assemble: logical groups joined by dim │ separators -------------------
-#   🦊 Model effort │ 🔋 wk today pace trend │ 🌑 ctx +/-lines │ 🕛 5h reset │ 🔬 │ pet
+#   🦊♪ Model effort │ 🔋 wk today pace trend │ 🌑 ctx +/-lines │ 🕛 5h reset │ 🔬
 # Group 1 = model, 2 = weekly plan, 3 = this session, 4 = 5h window.
 # Empty groups vanish along with their separator, so the line never shows a
 # dangling │ when a data source is missing (old CC version, no edits yet...).
 SEP=" ${DIM}│${RST} "
 g1=""
 if [ -n "$model" ]; then
-  rainbow "$model"; slink model "${memoji} ${R}"; g1="$R"
+  rainbow "$model"; slink model "${memoji}${mood} ${R}"; g1="$R"
   [ -n "$eff" ] && { slink effort "${effc}${eff}${RST}"; g1="${g1} ${R}"; }
 fi
 # Fable's own weekly cap, right after the effort: the model's 🦊 already names it
@@ -591,7 +588,7 @@ g3="${ctx}"
 [ -n "$lines" ] && g3="${g3:+${g3} }${lines}"
 g4="${burn}"
 out=""
-for g in "$g1" "$g2" "$g3" "$g4" "$focus" "$pet"; do
+for g in "$g1" "$g2" "$g3" "$g4" "$focus"; do
   [ -n "$g" ] && out="${out:+${out}${SEP}}${g}"
 done
 
@@ -599,7 +596,7 @@ done
 # A rainbow sweeps the whole line, drifting one step per render, and is mixed
 # into every colored character at SL_GRADIENT % (default 25): each meter keeps
 # its own color, tinted by where it sits on the line. Dim text (separators, the
-# pet's mood) takes the gradient at twice that weight and stays dim; text with
+# mood) takes the gradient at twice that weight and stays dim; text with
 # no color of its own is left alone (it must work on light and dark themes).
 # OSC 8 links pass through. Needs perl (always on macOS); SL_GRADIENT=0 = off.
 SL_GRADIENT="${SL_GRADIENT:-25}"

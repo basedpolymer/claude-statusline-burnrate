@@ -93,7 +93,7 @@ Everything lives in `~/.claude/.cache/`, in small text files read and written wi
 
 | File | Holds |
 |---|---|
-| `sl-s-<session id>` | This session's frame counter (rainbow drift, pet) and the anchor of the weekly %'s sub-tick interpolation. One per session: when sessions shared a single file, they kept resetting each other's anchor and the `%t` only moved in 7-point jumps. A new session deletes files left for a week |
+| `sl-s-<session id>` | This session's frame counter (rainbow drift, mood) and the anchor of the weekly %'s sub-tick interpolation. One per session: when sessions shared a single file, they kept resetting each other's anchor and the `%t` only moved in 7-point jumps. A new session deletes files left for a week |
 | `sl-s-<session id>.focus` | The focus view state, read again only when a settings file is newer |
 | `sl-rate` | Dollars per weekly point, learnt from each tick and shared by every session |
 | `fable-quota.cache` + `.stamp` | Fable's cap and the time of the last fetch |
@@ -101,7 +101,7 @@ Everything lives in `~/.claude/.cache/`, in small text files read and written wi
 
 Numbers are read with a dot whatever your locale (the script sets `LC_NUMERIC=C`), and a payload `jq` cannot read shows a short notice rather than a blank line.
 
-Colors, thresholds, mascots, live meter icons (battery, moon, clock), animal of the day: each is a short `case` block in ~600 lines of commented bash. `tools/make-images.sh` rebuilds the images above. Make it yours.
+Colors, thresholds, mascots, live meter icons (battery, moon, clock), mood: each is a short `case` block in ~600 lines of commented bash. `tools/make-images.sh` rebuilds the images above. Make it yours.
 
 ---
 

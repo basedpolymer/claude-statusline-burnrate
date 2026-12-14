@@ -8,7 +8,7 @@ CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 E=$'\e'
 
 hero_ansi() {
-  printf '🦊 '
+  printf '🦊%s[2m♪%s[0m ' "$E" "$E"
   printf '%s[38;5;135mF%s[38;5;141ma%s[38;5;177mb%s[38;5;201ml%s[38;5;171me%s[38;5;135m %s[38;5;99m5%s[0m' "$E" "$E" "$E" "$E" "$E" "$E" "$E" "$E"
   printf ' %s[38;5;214mhigh%s[0m' "$E" "$E"
   printf ' %s[33m41%%%s[0m' "$E" "$E"
@@ -18,8 +18,6 @@ hero_ansi() {
   printf '%s[32m🌑 20k%s[0m %s[32m+503%s[0m/%s[31m-16%s[0m' "$E" "$E" "$E" "$E" "$E" "$E"
   printf ' %s[2m│%s[0m ' "$E" "$E"
   printf '%s[32m🕛 1%%%s[0m %s[2m4h54m%s[0m' "$E" "$E" "$E" "$E"
-  printf ' %s[2m│%s[0m ' "$E" "$E"
-  printf '🦔%s[2m…%s[0m' "$E" "$E"
 }
 
 page() {  # $1 = body html file, $2 = out png, $3 = window WxH, $4 = font px
